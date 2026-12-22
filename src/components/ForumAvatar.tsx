@@ -49,7 +49,11 @@ export function ForumAvatar({
     const popup = tip.current;
     if (!anchor || !popup) return;
     const native = typeof popup.showPopover === 'function';
-    if (native) popup.showPopover();
+    if (native) {
+      // React 18 types do not yet include the HTML popover attribute.
+      popup.setAttribute('popover', 'manual');
+      popup.showPopover();
+    }
     const place = () => {
       const rect = anchor.getBoundingClientRect();
       const width = popup.offsetWidth;
@@ -116,7 +120,6 @@ export function ForumAvatar({
           ref={tip}
           id={id}
           role="tooltip"
-          popover="manual"
           className={`forum-avatar-tooltip forum-avatar-${type}`}
           style={position}
         >
