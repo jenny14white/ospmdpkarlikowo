@@ -631,21 +631,21 @@ export async function exportSurveyExcel(
   };
 
   if (options.includeCharts && questions.rowCount > 1) {
+    // ExcelJS 4.x uses the color field when writing a data bar, but its
+    // DataBarRuleType declaration does not include that field.
+    const dataBarRule: ExcelJS.DataBarRuleType & { color: { argb: string } } = {
+      type: 'dataBar',
+      priority: 1,
+      cfvo: [
+        { type: 'num', value: 0 },
+        { type: 'num', value: 1 },
+      ],
+      color: { argb: 'FF' + RED.slice(1) },
+      showValue: true,
+    };
     questions.addConditionalFormatting({
       ref: `E2:E${questions.rowCount}`,
-      rules: [
-        {
-          type: 'dataBar',
-          cfvo: [
-            { type: 'num', value: 0 },
-            { type: 'num', value: 1 },
-          ],
-          color: {
-            argb: 'FF' + RED.slice(1),
-          },
-          showValue: true,
-        },
-      ],
+      rules: [dataBarRule],
     });
   }
 
