@@ -35,14 +35,9 @@ export class FilesServiceError extends Error {
 }
 
 function getEndpoint(): string {
-  const raw = import.meta.env.VITE_FILES_API_URL?.trim();
-
-  if (!raw) {
-    throw new FilesServiceError(
-      'not-configured',
-      'Magazyn plików nie został jeszcze skonfigurowany.'
-    );
-  }
+  const raw =
+    import.meta.env.VITE_FILES_API_URL?.trim() ||
+    'https://jrcfqbewgzioizexadqv.supabase.co/functions/v1/files';
 
   try {
     const url = new URL(raw);
