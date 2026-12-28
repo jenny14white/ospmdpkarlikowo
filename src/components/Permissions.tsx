@@ -84,6 +84,48 @@ type Confirmation = {
   tone?: 'warning' | 'danger' | 'edit' | 'add';
 };
 
+function UserRoles({ account, available, busy, save }: {
+  account: User;
+  available: Role[];
+  busy: boolean;
+  save: (ids: string[], names: string[]) => void;
+}) {
+  const [ids, setIds] = useState<string[]>(() => [...account.roleIds]);
+  const choices = new Map(available.map(r => [r.id, r]));
+  const unavailable = account.roleIds.filter(id => !choices.has(id));
+  const invalid = ids.some(id => !choices.has(id));
+  const changed = ids.length !== account.roleIds.length ||
+    ids.some(id => !account.roleIds.includes(id));
+  return (
+    <fieldset disabled={busy} style={{display:'grid', gap:10, border:'1px solid #94a3b8', borderRadius:12, padding:16, minWidth:0}}>
+      <legend>Przypisane role ({ids.length}/5)</legend>
+      <small>Po zapisaniu użytkownik otrzyma uprawnienia zaznaczonych ról. Uprawnienia indywidualne pozostaną bez zmian.</small>
+      {!available.length && <p>Brak aktywnych ról własnych. Utwórz rolę w zakładce „Role”.</p>}
+      {[...choices.keys(), ...unavailable].map(id => {
+        const role = choices.get(id);
+        const checked = ids.includes(id);
+        return (
+          <label key={id} style={{display:'flex', alignItems:'center', gap:10, cursor:'pointer'}}>
+            <input type="checkbox" style={{width:18,height:18}} checked={checked}
+              disabled={!checked && (!role || ids.length >= 5)}
+              onChange={() => setIds(checked ? ids.filter(x => x !== id) : [...ids,id])} />
+            {role ? role.name : id + ' (niedostępna)'}
+          </label>
+        );
+      })}
+      {invalid && <small>Odznacz niedostępne role, aby zapisać zmiany.</small>}
+      <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+        <button type="button" className="btn btn-primary" disabled={!changed || invalid || ids.length > 5}
+          onClick={() => save(ids, ids.map(id => choices.get(id)?.name ?? id))}>
+          <Save size={16}/> Zapisz role
+        </button>
+        {changed && <button type="button" className="btn btn-ghost"
+          onClick={() => setIds([...account.roleIds])}>Cofnij wybór</button>}
+      </div>
+    </fieldset>
+  );
+}
+
 export function Permissions() {
   const { user } = useAuth();
   const roles = useRoles();
@@ -580,6 +622,28 @@ export function Permissions() {
                         <p className="permissions-notice">
                           <LockKeyhole size={16} /> Konto chronione
                         </p>
+                      )}
+                      {admin && roles.canAssign && u.id !== user?.id &&
+                        !protectedUser(u) && u.status !== 'archived' && (
+                        <UserRoles
+                          key={JSON.stringify([u.id, u.roleIds])}
+                          account={u}
+                          busy={busy}
+                          available={roles.roles.filter(r =>
+                            r.type === 'custom' && !r.protected && r.status === 'active' &&
+                            roles.canGrantPermissions(r.permissions)
+                          )}
+                          save={(ids, names) => setConfirmation({
+                            title: 'Zapisać role użytkownika?',
+                            text: name(u) + ' (' + u.email + '). Role po zmianie: ' +
+                              (names.join(', ') || 'brak') + '.',
+                            tone: 'edit',
+                            action: async () => {
+                              await roles.assignRoles(u.id, ids);
+                              setToast({ tone: 'success', message: 'Role użytkownika zapisane.' });
+                            },
+                          })}
+                        />
                       )}
                       <details>
                         <summary>
