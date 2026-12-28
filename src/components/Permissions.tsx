@@ -263,9 +263,13 @@ export function Permissions() {
     if (!db || !user || !canEdit || !dirty.length) return;
     const database = db;
     const actor = user.id;
-    if (dirty.length > 10)
-      throw new Error('Zapisz maksymalnie 10 kont jednocześnie.');
+    if (dirty.length > 3)
+      throw new Error('Zapisz maksymalnie 3 konta jednocześnie.');
     await runTransaction(database, async (tx) => {
+      const actorProfile = await tx.get(doc(database, 'users', actor));
+      const actorName = actorProfile.data()?.displayName;
+      if (typeof actorName !== 'string' || !actorName.trim() || actorName.length > 160)
+        throw new Error('Sprawdź nazwę w profilu administratora.');
       const snapshots = await Promise.all(
         dirty.map((id) => tx.get(doc(database, 'users', id))),
       );
@@ -286,12 +290,25 @@ export function Permissions() {
             'Konto chronione lub dane zmieniły się. Cofnij zmiany i odśwież listę.',
           );
       }
-      for (const s of snapshots)
+      for (const s of snapshots) {
+        const audit = doc(collection(database, 'auditLogs'));
+        tx.set(audit, {
+          module: 'users',
+          action: 'update',
+          actorId: actor,
+          actorName,
+          targetId: s.id,
+          targetName: null,
+          description: 'Zmieniono uprawnienia użytkownika',
+          createdAt: serverTimestamp(),
+        });
         tx.update(s.ref, {
+          auditLogId: audit.id,
           individualPermissions: drafts[s.id].value,
           updatedAt: serverTimestamp(),
           updatedBy: actor,
         });
+      }
     });
     setDrafts({});
     setToast({ tone: 'success', message: 'Uprawnienia zapisane.' });
