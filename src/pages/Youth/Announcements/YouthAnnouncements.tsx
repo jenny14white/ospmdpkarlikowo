@@ -61,8 +61,18 @@ const FILTERS: {
   },
 ];
 
+function isPublished(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null &&
+    'status' in entry && entry.status === 'published';
+}
+
 function AnnouncementsContent() {
   const h = useYouthAnnouncements();
+
+  const deleteBlocked = h.panelMode === 'delete' && (
+    isPublished(h.selectedEntry) ||
+    String(h.formError ?? '').includes('Opublikowane ogłoszenie można zarchiwizować')
+  );
 
   const confirmationMode =
     h.panelMode === 'publish' ||
@@ -92,6 +102,7 @@ function AnnouncementsContent() {
         return h.archiveSelected();
 
       case 'delete':
+        if (deleteBlocked || !h.selectedEntry || h.busy) return Promise.resolve(false);
         return h.deleteSelected();
 
       default:
@@ -316,7 +327,9 @@ function AnnouncementsContent() {
             aria-labelledby="announcement-confirm-title"
           >
             <div className="youth-announcements-dialog-heading">
-              <h2 id="announcement-confirm-title">{confirmationTitle}</h2>
+              <h2 id="announcement-confirm-title">
+                {deleteBlocked ? 'Ogłoszenie zostało już opublikowane' : confirmationTitle}
+              </h2>
 
               <button
                 type="button"
@@ -332,10 +345,12 @@ function AnnouncementsContent() {
             <strong>{h.selectedEntry.title}</strong>
 
             <p className="youth-announcements-muted">
-              {confirmationDescription}
+              {deleteBlocked
+                ? 'Nie można usunąć opublikowanego ogłoszenia. Zamknij to okno i wybierz „Zarchiwizuj”, jeśli masz takie uprawnienie.'
+                : confirmationDescription}
             </p>
 
-            {h.formError && (
+            {!deleteBlocked && h.formError && (
               <div className="youth-announcements-error" role="alert">
                 <AlertCircle size={18} />
                 <span>{h.formError}</span>
@@ -349,19 +364,21 @@ function AnnouncementsContent() {
                 disabled={h.busy}
                 onClick={h.closePanel}
               >
-                Anuluj
+                {deleteBlocked ? 'Zamknij' : 'Anuluj'}
               </button>
 
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={h.busy}
-                onClick={() => void confirmAction()}
-              >
-                {h.busy && <Loader2 size={17} className="youth-spin" />}
+              {!deleteBlocked && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={h.busy}
+                  onClick={() => void confirmAction()}
+                >
+                  {h.busy && <Loader2 size={17} className="youth-spin" />}
 
-                {h.busy ? 'Zapisywanie…' : confirmationTitle}
-              </button>
+                  {h.busy ? 'Zapisywanie…' : confirmationTitle}
+                </button>
+              )}
             </div>
           </section>
         </div>
