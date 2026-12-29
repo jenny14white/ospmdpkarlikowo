@@ -61,16 +61,16 @@ const FILTERS: {
   },
 ];
 
-function isPublished(entry: unknown): boolean {
-  return typeof entry === 'object' && entry !== null &&
-    'status' in entry && entry.status === 'published';
-}
-
 function AnnouncementsContent() {
   const h = useYouthAnnouncements();
 
+  // Oba widoki korzystają z canDelete przekazanego przez rodzica.
+  function actionsFor(entry: NonNullable<typeof h.selectedEntry>) {
+    return entry.status === 'published' ? { ...h, canDelete: false } : h;
+  }
+
   const deleteBlocked = h.panelMode === 'delete' && (
-    isPublished(h.selectedEntry) ||
+    h.selectedEntry?.status === 'published' ||
     String(h.formError ?? '').includes('Opublikowane ogłoszenie można zarchiwizować')
   );
 
@@ -102,7 +102,7 @@ function AnnouncementsContent() {
         return h.archiveSelected();
 
       case 'delete':
-        if (deleteBlocked || !h.selectedEntry || h.busy) return Promise.resolve(false);
+        if (!h.canDelete || deleteBlocked || !h.selectedEntry || h.busy) return Promise.resolve(false);
         return h.deleteSelected();
 
       default:
@@ -264,7 +264,7 @@ function AnnouncementsContent() {
       ) : h.visibleEntries.length ? (
         <div className="youth-announcements-list">
           {h.visibleEntries.map((entry) => (
-            <AnnouncementCard key={entry.id} entry={entry} h={h} />
+            <AnnouncementCard key={entry.id} entry={entry} h={actionsFor(entry)} />
           ))}
         </div>
       ) : (
@@ -316,7 +316,7 @@ function AnnouncementsContent() {
       )}
 
       {(h.panelMode === 'details' || h.panelMode === 'confirmations') &&
-        h.selectedEntry && <AnnouncementDetails h={h} />}
+        h.selectedEntry && <AnnouncementDetails h={actionsFor(h.selectedEntry)} />}
 
       {confirmationMode && h.selectedEntry && (
         <div className="youth-announcements-overlay">
