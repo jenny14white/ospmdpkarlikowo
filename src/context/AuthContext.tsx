@@ -187,6 +187,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const [error, setError] = useState<string | null>(null);
 
+  const [timedOut, setTimedOut] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [passwordNotice, setPasswordNotice] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      setTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setTimedOut(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [loading, attempt, firebaseUser]);
+
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -222,6 +235,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         unsubscribeUser?.();
         unsubscribeUser = null;
 
+        setPasswordNotice(false);
         setFirebaseUser(currentUser);
         setIsEmailVerified(false);
         setUser(null);
@@ -354,7 +368,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       unsubscribeAuth();
       unsubscribeUser?.();
     };
-  }, []);
+  }, [attempt]);
 
   const login = useCallback(async ({ email, password }: LoginInput) => {
     setError(null);
@@ -519,7 +533,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
         await reauthenticateWithCredential(currentUser, credential);
 
         await updatePassword(currentUser, newPassword);
-        await getIdToken(currentUser, true);
+        // Zapis hasła już się powiódł. Odświeżenie sesji może zawieść osobno.
+        try {
+          await getIdToken(currentUser, true);
+          if (auth.currentUser === currentUser) setPasswordNotice(false);
+        } catch {
+          if (auth.currentUser === currentUser) setPasswordNotice(true);
+        }
       } catch (passwordError) {
         const message = getAuthErrorMessage(passwordError);
 
@@ -715,5 +735,39 @@ export function AuthProvider({ children }: AuthProviderProps) {
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  if (loading && timedOut) {
+    return (
+      <main className="panel" role="alert">
+        <h1>Nie udało się potwierdzić sesji w ciągu 15 sekund</h1>
+        <p>Sprawdź połączenie z internetem. Aplikacja nadal czeka na odpowiedź.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setTimedOut(false);
+            setUser(null);
+            setIsEmailVerified(false);
+            setError(null);
+            setAttempt(previous => previous + 1);
+          }}
+        >
+          Spróbuj ponownie
+        </button>
+      </main>
+    );
+  }
+
+  return (
+    <AuthContext.Provider value={value}>
+      {passwordNotice && (
+        <div className="panel" role="alert">
+          Hasło zostało zmienione, ale nie udało się odświeżyć sesji.
+          Zaloguj się ponownie, używając nowego hasła.{' '}
+          <button type="button" onClick={() => setPasswordNotice(false)}>
+            Zamknij
+          </button>
+        </div>
+      )}
+      {children}
+    </AuthContext.Provider>
+  );
 }
